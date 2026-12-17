@@ -5,6 +5,8 @@ package cookies
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ParseCookies parses cookies and splits in name, value pairs. Won't check for valid names nor values.
@@ -48,6 +50,16 @@ func ParseCookies(rawCookies string) map[string][]string {
 		// net/http keeps a leading space in the value; keep that reading too.
 		if keepsLeadingSpace(rawVal) {
 			cookies[name] = append(cookies[name], rawVal)
+		}
+		// Python backends (Django's parse_cookie, str.strip) also strip
+		// Unicode whitespace such as U+00A0, U+0085 or U+3000 from both
+		// ends. Go and PHP backends keep it, so keep both readings.
+		uName, uVal := trimUnicodeSpace(name), trimUnicodeSpace(val)
+		if (uName != name || uVal != val) && (uName != "" || uVal != "") {
+			cookies[uName] = append(cookies[uName], uVal)
+			if !found && uName != "" {
+				cookies[""] = append(cookies[""], uName)
+			}
 		}
 	}
 	return cookies
@@ -103,4 +115,41 @@ func trimCTLAndSpace(s string) string {
 		end--
 	}
 	return s[start:end]
+}
+
+// trimUnicodeSpace trims leading and trailing Unicode whitespace
+// (unicode.IsSpace, which above 0x20 is the set Python's str.isspace uses)
+// together with ASCII CTLs and spaces. s has already been through
+// trimCTLAndSpace, so when both ends are ASCII nothing can change and s is
+// returned without decoding any rune; that keeps the ASCII fast path of
+// trimCTLAndSpace for ordinary and CTL-flooded headers.
+func trimUnicodeSpace(s string) string {
+	if s == "" || (s[0] < utf8.RuneSelf && s[len(s)-1] < utf8.RuneSelf) {
+		return s
+	}
+	for s != "" {
+		r, size := utf8.DecodeRuneInString(s)
+		if !isCTLOrUnicodeSpace(r, size) {
+			break
+		}
+		s = s[size:]
+	}
+	for s != "" {
+		r, size := utf8.DecodeLastRuneInString(s)
+		if !isCTLOrUnicodeSpace(r, size) {
+			break
+		}
+		s = s[:len(s)-size]
+	}
+	return s
+}
+
+// isCTLOrUnicodeSpace reports whether the rune r, encoded in size bytes, is
+// an ASCII CTL or space, or valid UTF-8 for a Unicode whitespace character.
+// Invalid UTF-8 decodes to utf8.RuneError with size 1 and is never trimmed.
+func isCTLOrUnicodeSpace(r rune, size int) bool {
+	if r < utf8.RuneSelf {
+		return r <= 0x20 || r == 0x7f
+	}
+	return size > 1 && unicode.IsSpace(r)
 }

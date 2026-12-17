@@ -17,7 +17,7 @@ func equalMaps(map1 map[string][]string, map2 map[string][]string) bool {
 	for key, slice1 := range map1 {
 		// Check if the key exists in the second map
 		slice2, ok := map2[key]
-		if !ok {
+		if !ok || len(slice1) != len(slice2) {
 			return false
 		}
 
@@ -117,6 +117,33 @@ func TestParseCookies(t *testing.T) {
 			name: "CTLAndSpaceTrimmedFromBothEnds",
 			args: args{rawCookies: "\ftest1\v = \tvalue1\r; test2=value2"},
 			want: map[string][]string{"test1": {"value1"}, "test2": {"value2"}},
+		},
+		// Python backends strip Unicode whitespace from names and values;
+		// Go and PHP backends keep it. Both readings are kept.
+		{
+			name: "UnicodeSpaceAroundNameKeepsTrimmedReading",
+			args: args{rawCookies: "a=1; \u00a0lang\u3000=x"},
+			want: map[string][]string{"a": {"1"}, "\u00a0lang\u3000": {"x"}, "lang": {"x"}},
+		},
+		{
+			name: "UnicodeSpaceAroundValueKeepsTrimmedReading",
+			args: args{rawCookies: "role=\u0085admin\u00a0"},
+			want: map[string][]string{"role": {"\u0085admin\u00a0", "admin"}},
+		},
+		{
+			name: "UnicodeSpaceInPairWithoutEquals",
+			args: args{rawCookies: "\u00a0lang"},
+			want: map[string][]string{"\u00a0lang": {""}, "": {"\u00a0lang", "lang"}, "lang": {""}},
+		},
+		{
+			name: "UnicodeSpaceOnlyIsNotAddedAsEmptyPair",
+			args: args{rawCookies: "a=1; \u00a0=\u3000"},
+			want: map[string][]string{"a": {"1"}, "\u00a0": {"\u3000"}},
+		},
+		{
+			name: "InvalidUTF8AndInteriorUnicodeSpaceAreKept",
+			args: args{rawCookies: "\xa0lang=a\u00a0b"},
+			want: map[string][]string{"\xa0lang": {"a\u00a0b"}},
 		},
 	}
 	for _, tt := range tests {
