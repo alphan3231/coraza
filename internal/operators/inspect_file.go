@@ -8,6 +8,7 @@ package operators
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +33,8 @@ import (
 // true if the external program indicates a match (non-'1' output), false on timeout, start
 // failure or '1' output. The exit status is ignored. A value the program cannot be started
 // with (a NUL byte, or longer than the system allows for one argument) also returns true,
-// since it was not inspected.
+// since it was not inspected. Loading the rule fails when the program is not an executable
+// file, and a program that cannot be started at request time is logged as an error.
 //
 // Example:
 // ```seclang
@@ -68,6 +70,12 @@ func newInspectFile(options plugintypes.OperatorOptions) (plugintypes.Operator, 
 				break
 			}
 		}
+	}
+	// Check the program the way it is started at request time, so a missing,
+	// mistyped, directory or non-executable path fails here instead of leaving
+	// the rule inert. A bare name is looked up in PATH.
+	if _, err := exec.LookPath(p); err != nil {
+		return nil, fmt.Errorf("@inspectFile cannot run program %q: %w", p, err)
 	}
 	return &inspectFile{path: p, timeout: 10 * time.Second}, nil
 }
@@ -108,6 +116,11 @@ func (o *inspectFile) Evaluate(tx plugintypes.TransactionState, value string) bo
 	// the output pipe, does not discard it.
 	var exitErr *exec.ExitError
 	if err != nil && !errors.As(err, &exitErr) && !errors.Is(err, exec.ErrWaitDelay) {
+		// The program could not be started, for example because it was removed or
+		// lost its execute permission after the rules were loaded.
+		if tx != nil {
+			tx.DebugLogger().Error().Str("program", o.path).Err(err).Msg("@inspectFile could not run the program")
+		}
 		return false
 	}
 	return output.seen && output.b != '1'
