@@ -19,5 +19,61 @@
         "input": "Test\\u0000Case",
         "name": "htmlEntityDecode",
         "output": "Test\\u0000Case"
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&lT;iframe src=//example.com&gT;",
+        "type": "tfn",
+        "ret": 1,
+        "output": "<iframe src=//example.com>"
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&Lt;&Gt;",
+        "type": "tfn",
+        "ret": 1,
+        "output": "<>"
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&qUot;&Quot;",
+        "type": "tfn",
+        "ret": 1,
+        "output": "\"\""
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&aMp;",
+        "type": "tfn",
+        "ret": 1,
+        "output": "&"
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&nBsp;&NBSP;",
+        "type": "tfn",
+        "ret": 1,
+        "output": "\u00a0\u00a0"
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&Lt",
+        "type": "tfn",
+        "ret": 1,
+        "output": "<"
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&lt;&LT;",
+        "type": "tfn",
+        "ret": 1,
+        "output": "<<"
+    },
+    {
+        "name": "htmlEntityDecode",
+        "input": "&lTrif;",
+        "type": "tfn",
+        "ret": 0,
+        "output": "&lTrif;"
     }
 ]
